@@ -194,6 +194,56 @@ The analysis dialog still allows the analysis profile to be selected explicitly 
 
 ## Using CAT
 
+
+### Live broadcast viewer (experimental)
+
+Select **Live Broadcast** in the toolbar, enter a Lichess broadcast or
+public HTTPS PGN URL, and choose a game. CAT checks the source every 15
+seconds while the viewer is open. It preserves PGN clock annotations, shows
+the selected game on the existing board, and uses the existing browser/live
+evaluation mechanism. Click a move to inspect an earlier position; choose
+**Follow live** to resume the current game. **Stop** ends polling. Opening a
+different local game or starting a full analysis also stops the broadcast.
+
+Supported sources:
+
+- Lichess tournament page:
+  `https://lichess.org/broadcast/<slug>/<8-character-id>`
+- Lichess round page:
+  `https://lichess.org/broadcast/<tournament-slug>/<round-slug>/<8-character-id>`
+- Lichess API downloads:
+  `https://lichess.org/api/broadcast/round/<id>.pgn` and
+  `https://lichess.org/api/broadcast/<id>.pgn`
+- Direct **public HTTPS** URLs ending in `.pgn` (optional query string).
+
+The backend provides read-only `GET /api/broadcast/pgn?url=...`, and
+`POST /api/broadcast/game?refresh=false|true` for selecting an individual
+game without repeatedly saving it to SQLite. Normal **Import New Game**
+continues to store PGN in the local database; broadcasts are transient
+until explicitly saved or imported. CAT intentionally does **not** scrape
+websites or fetch arbitrary private-network resources.
+
+**Authentication:** Public Lichess broadcasts are attempted anonymously by
+default. If a token is required or to improve the rate-limit allowance, set
+the backend property `cat.broadcast.lichess-token`, for example with JVM
+option `-Dcat.broadcast.lichess-token=<personal-token>` placed before `-jar`.
+Do not commit the token to Git. The backend never sends it to the browser or
+to non-Lichess hosts. Lichess may restrict anonymous requests further.
+
+**Operational limits:** One source is polled per browser session, downloads
+are bounded at 2 MiB and 10 seconds, and HTTP 429 responses defer the next
+attempt for at least 60 seconds. If the source has multiple games, select
+the desired board; only that game is imported. Polling is used instead of the
+Lichess streaming API for this first version. Broadcasts without any moves
+cannot yet be selected. During historical browsing, automatic updates and
+live evaluation are paused; resume via **Follow live**. The UI does not
+persist broadcast subscriptions across page reloads.
+
+The source contract and UI logic are implemented in
+`chess-api/.../BroadcastSourceService.java` and
+`chess-frontend/src/chess/broadcast/`. Regression tests cover URL handling,
+rejection of multi-game imports, refresh behavior and PGN splitting.
+
 ### Analyze a PGN game
 
 1. Open **Data → Import New Game**.

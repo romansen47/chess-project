@@ -236,7 +236,13 @@ attempt for at least 60 seconds. If the source has multiple games, select
 the desired board; only that game is imported. Polling is used instead of the
 Lichess streaming API for this first version. Broadcasts without any moves
 cannot yet be selected. During historical browsing, automatic updates and
-live evaluation are paused; resume via **Follow live**. The UI does not
+live evaluation are paused; resume via **Follow live**. The live clock counts
+down between PGN updates using the last received `%clk` annotation. Because
+the PGN does not identify the exact time CAT received or the move occurred,
+its running value is an approximation (and can lag the event by transmission
+delay); historical clocks remain exact static PGN values. Incoming moves play
+the existing CAT move/capture sound once per refreshed snapshot; opening a
+broadcast does not play all previously recorded moves. The UI does not
 persist broadcast subscriptions across page reloads.
 
 The source contract and UI logic are implemented in

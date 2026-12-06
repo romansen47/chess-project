@@ -517,6 +517,54 @@ The test source contains an explicit warning: **do not simply update an expected
 
 See [Game-analysis move annotations](docs/deep-analysis-move-annotations.md) for the complete technical description and current golden cases.
 
+## Crash diagnostics for live broadcasts (debugMode)
+
+When investigating an unresponsive CAT server, start the **backend** with
+`-DdebugMode` (or `-DdebugMode=true`). This enables a durable, append-only
+diagnostic journal at `logs/cat-runtime-diagnostics.tsv`, relative to the
+backend working directory. Override its location with
+`-Dcat.diagnostics.path=C:\\logs\\cat-runtime-diagnostics.tsv`.
+The journal begins automatically after Spring Boot starts and writes every
+**two seconds**, as well as recording broadcast downloads/imports and native
+engine capability probes. Each write closes the file, so the last successful
+entries survive a JVM crash or a failed HTTP request. No broadcast PGN,
+credentials or full URLs are logged.
+
+While the backend is responsive, GET `/api/program/diagnostics` reports the
+absolute journal path and latest memory, CPU, thread and native-engine-process
+sample. Without debugMode this endpoint returns HTTP 404. The journal includes
+timestamps, JVM heap and CPU, system memory, child process counts, engine PIDs,
+and native-engine probing latencies. It does **not** disable or change engine
+execution.
+
+**Important:** a JVM-side sampler cannot run if the entire Windows host
+freezes. Run the independent Windows watchdog on the **CAT server machine** in
+a separate process before reproducing the issue:
+
+```powershell
+Start-Process powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','scripts\\monitor-cat.ps1'
+```
+
+The watchdog independently checks TCP port 8080 and records Java/Stockfish/
+Lc0/PlentyChess process working sets and CPU time every two seconds at
+`logs/cat-os-monitor.tsv`. Both files remain on disk when the browser loses
+connection. Stop the watchdog after diagnosis using its PowerShell PID (the
+first `START` line in the watchdog log); avoid running duplicates.
+
+**Interpretation:** If the OS watchdog continues writing
+`tcpReachable=False` while the CAT journal stops, the JVM or its HTTP service
+is stalled. If both journals stop at the same time, suspect a system-wide
+freeze or storage stall. If the CAT journal continues while only the remote
+browser fails to connect, investigate connectivity/firewall. A successful
+TCP connection does not by itself prove that the HTTP request is completing.
+
+### Performance note
+
+CAT currently probes native engines (including Lc0) when
+`/api/engines/capabilities` is requested. The frontend polls that endpoint
+periodically. Debug journal `ENGINE_PROBE_*` entries reveal exact probe
+duration and frequency without guessing which engine caused the issue.
+
 ## Project structure
 
 The project is composed of several Git submodules:

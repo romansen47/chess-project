@@ -26,6 +26,21 @@ function Test-CatPort {
         $client.Close()
     }
 }
+function Test-CatHttp {
+    $request = [System.Net.WebRequest]::Create("http://$HostAddress" + ":$Port/api/program/features")
+    $request.Timeout = 900
+    $request.ReadWriteTimeout = 900
+    try {
+        $response = $request.GetResponse()
+        try {
+            return ([int]$response.StatusCode -eq 200)
+        } finally {
+            $response.Close()
+        }
+    } catch {
+        return $false
+    }
+}
 function Write-Sample([string]$kind, [string]$details) {
     $line = "$(Get-Date -Format o)`t$kind`t$details"
     [System.IO.File]::AppendAllText($OutputPath, $line + [Environment]::NewLine,
@@ -35,6 +50,7 @@ Write-Sample "START" "pid=$PID host=$HostAddress port=$Port"
 while ($true) {
     try {
         $tcpReachable = Test-CatPort
+        $httpResponsive = if ($tcpReachable) { Test-CatHttp } else { $false }
         $matches = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
             $_.ProcessName -match '^(java|javaw|stockfish.*|lc0|plenty.*|berserk.*)$'
         })
@@ -44,7 +60,7 @@ while ($true) {
             "$name/$($_.Id)/$([math]::Round($_.WorkingSet64 / 1MB, 0))/$cpu"
         })
         $totalMb = ($matches | Measure-Object -Property WorkingSet64 -Sum).Sum / 1MB
-        Write-Sample "SAMPLE" "tcpReachable=$tcpReachable processCount=$($matches.Count) totalProcessWorkingSetMB=$([math]::Round($totalMb, 0)) processes=$($processes -join ',')"
+        Write-Sample "SAMPLE" "tcpReachable=$tcpReachable httpResponsive=$httpResponsive processCount=$($matches.Count) totalProcessWorkingSetMB=$([math]::Round($totalMb, 0)) processes=$($processes -join ',')"
     } catch {
         Write-Sample "ERROR" ($_.Exception.GetType().Name)
     }
